@@ -4,6 +4,8 @@ export interface ConnectionProfile {
   url: string;
   token: string;
   activeSession?: string;
+  /** Dedicated Crosby Lens dashboard session, created on first dashboard tap. */
+  lensSession?: string;
   updatedAt: number;
 }
 
@@ -23,6 +25,7 @@ export function normalizeConnectionProfile(profile: ConnectionProfile): Connecti
     url: profile.url.trim(),
     token: profile.token.trim(),
     activeSession: profile.activeSession?.trim() || undefined,
+    lensSession: profile.lensSession?.trim() || undefined,
     updatedAt: profile.updatedAt,
   };
 }
@@ -77,6 +80,18 @@ export async function loadConnectionProfile(bridge: EvenAppBridge): Promise<Conn
   };
 }
 
+export async function updateLensSession(
+  bridge: EvenAppBridge,
+  profile: ConnectionProfile,
+  lensSession: string,
+): Promise<ConnectionProfile> {
+  return saveConnectionProfile(bridge, {
+    ...profile,
+    lensSession: lensSession || undefined,
+    updatedAt: Date.now(),
+  });
+}
+
 export async function updateActiveSession(
   bridge: EvenAppBridge,
   profile: ConnectionProfile,
@@ -97,6 +112,7 @@ function parseProfile(raw: string): ConnectionProfile | null {
       url: value.url,
       token: value.token,
       activeSession: typeof value.activeSession === "string" ? value.activeSession : undefined,
+      lensSession: typeof value.lensSession === "string" ? value.lensSession : undefined,
       updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : Date.now(),
     });
   } catch {

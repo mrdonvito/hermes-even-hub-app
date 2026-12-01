@@ -8,7 +8,9 @@ import { loadingText, renderSession, buildListView, type ListView } from "./ui/v
 import { renderPhoneSetup } from "./ui/phone";
 import { routeEvent, type ListSelection } from "./input/router";
 import { dispatch, type Gesture, type Effect } from "./input/dispatch";
-import { sessionsList } from "./protocol";
+import { sessionsList, sessionsNew, sessionsSwitch, textMsg } from "./protocol";
+import { buildHomeView } from "./ui/home";
+import { updateLensSession } from "./storage/persist";
 import { serializeLatest } from "./util/coalesce";
 import { createCapture } from "./audio/capture";
 import {
@@ -38,6 +40,8 @@ async function boot(): Promise<void> {
   let state: AppState = initialState();
   let phoneErrors: string[] = [];
   let glassesView: "setup" | "list" = profileIsReady(profile) ? "list" : "setup";
+  const homeView = buildHomeView();
+  let homeRendered = false;
   let shownList: ListView = buildListView(state);
   let visibleListRows = shownList.rows;
   /** When the wearer last scrolled the list — a rebuild while reading is hostile. */
@@ -56,6 +60,16 @@ async function boot(): Promise<void> {
 
   const scheduleRender = serializeLatest(async (s: AppState) => {
     if (glassesView === "setup") return;
+    if (s.screen === "home") {
+      // Static rows — draw once, no rebuild churn.
+      if (homeRendered) return;
+      homeRendered = true;
+      shownList = { rows: homeView.rows, ids: homeView.ids };
+      visibleListRows = homeView.rows;
+      await showListPage(bridge, homeView.rows);
+      return;
+    }
+    homeRendered = false;
     if (s.screen === "list") {
       if (!s.sessionsLoaded) {
         await showLoadingPage(bridge, loadingText(s));
@@ -136,6 +150,20 @@ async function boot(): Promise<void> {
         client.send(sessionsList());
         startSessionsRetry();
         persistActiveSession(m.active);
+        if (profile?.lensSession && !state.lensSession) {
+          state = { ...state, lensSession: profile.lensSession };
+        }
+      }
+      if (m.t === "active" && state.pendingLens) {
+        // The lens session just became active — fire the canned dashboard query.
+        const { query } = state.pendingLens;
+        if (!state.lensSession) {
+          state = { ...state, lensSession: m.id };
+          if (profile) {
+            fireAndForget(updateLensSession(bridge, profile, m.id).then((next) => { profile = next; }));
+          }
+        }
+        client.send(textMsg(query));
       }
       if (m.t === "sessions") stopSessionsRetry();
       if (m.t === "active") persistActiveSession(m.id);
@@ -181,6 +209,12 @@ async function boot(): Promise<void> {
     else if (e.kind === "startMic") void capture.start();
     else if (e.kind === "stopMic") void capture.stop();
     else if (e.kind === "exit") bridge.shutDownPageContainer(1);
+    else if (e.kind === "lens") {
+      // Route the canned query into the dedicated lens session: switch to it
+      // when known, create it once otherwise. The "active" handler sends text.
+      if (state.lensSession) client.send(sessionsSwitch(state.lensSession));
+      else client.send(sessionsNew("Crosby Lens"));
+    }
   }
 
   function selectedListIndex(selection?: ListSelection): number | undefined {
@@ -199,21 +233,30 @@ async function boot(): Promise<void> {
     }
 
     const prevScreen = state.screen;
-    if (state.screen === "list" && (g === "scrollUp" || g === "scrollDown")) lastListScrollAt = Date.now();
+    if ((state.screen === "list" || state.screen === "home") && (g === "scrollUp" || g === "scrollDown")) lastListScrollAt = Date.now();
 
     // Resolve the tap against what is ON SCREEN — the list re-sorts underneath us.
     const r = dispatch(state, g, index, shownList);
     state = r.state;
     for (const e of r.effects) runEffect(e);
     if (state.screen !== prevScreen) {
-      if (state.screen === "list") {
+      if (state.screen === "home") {
+        homeRendered = true;
+        shownList = { rows: homeView.rows, ids: homeView.ids };
+        visibleListRows = homeView.rows;
+        listRendered = false;
+        await showListPage(bridge, homeView.rows);
+      }
+      else if (state.screen === "list") {
         shownList = buildListView(state);
         visibleListRows = shownList.rows;
         listRendered = true;
+        homeRendered = false;
         await showListPage(bridge, visibleListRows);
       }
       else {
         listRendered = false;
+        homeRendered = false;
         await showSessionPage(bridge);
       }
     }

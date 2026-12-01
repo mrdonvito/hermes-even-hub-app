@@ -8,6 +8,8 @@ import { buildListView } from "../src/ui/views";
 function listWith(items: { id: string; title: string; updated?: number }[]): AppState {
   return {
     ...initialState(),
+    screen: "list",
+    returnTo: "list",
     sessionsLoaded: true,
     sessions: { items: items.map((i) => ({ ...i, updated: i.updated ?? 0 })), active: null },
   };
@@ -15,7 +17,8 @@ function listWith(items: { id: string; title: string; updated?: number }[]): App
 
 describe("dispatch: list", () => {
   it("ignores taps until sessions hydrate", () => {
-    const r = dispatch(initialState(), "click", 0);
+    const s = { ...initialState(), screen: "list" as const, returnTo: "list" as const };
+    const r = dispatch(s, "click", 0);
     expect(r.state.screen).toBe("list");
     expect(r.effects).toEqual([]);
   });
@@ -70,7 +73,7 @@ describe("dispatch: list", () => {
 });
 
 function session(phase: AppState["phase"]): AppState {
-  return { ...initialState(), screen: "session", phase };
+  return { ...initialState(), screen: "session", returnTo: "list", phase };
 }
 
 describe("dispatch: session idle", () => {
@@ -101,7 +104,7 @@ describe("dispatch: session recording", () => {
 });
 
 function review(transcript: string): AppState {
-  return { ...initialState(), screen: "session", phase: "review", pending: { transcript } };
+  return { ...initialState(), screen: "session", returnTo: "list", phase: "review", pending: { transcript } };
 }
 
 describe("dispatch: session review", () => {
@@ -210,5 +213,47 @@ describe("a tap resolves against the rows on screen", () => {
     expect(dispatch(after, "click", 1).effects).toEqual([
       { kind: "send", frame: sessionsSwitch("b") },
     ]);
+  });
+});
+
+describe("dispatch: home dashboard", () => {
+  it("boots on home; taps resolve against the dashboard rows", () => {
+    const s = initialState();
+    expect(s.screen).toBe("home");
+    const shown = { ids: ["attention", "meeting", "risk", "agents", "sessions"] };
+    const r = dispatch(s, "click", 0, shown as never);
+    expect(r.state.screen).toBe("session");
+    expect(r.state.returnTo).toBe("home");
+    expect(r.state.pendingLens?.title).toBe("Attention");
+    expect(r.effects).toHaveLength(1);
+    expect(r.effects[0].kind).toBe("lens");
+  });
+
+  it("the Sessions row goes to the session list, not a lens query", () => {
+    const shown = { ids: ["attention", "meeting", "risk", "agents", "sessions"] };
+    const r = dispatch(initialState(), "click", 4, shown as never);
+    expect(r.state.screen).toBe("list");
+    expect(r.state.returnTo).toBe("list");
+    expect(r.effects).toEqual([{ kind: "send", frame: sessionsList() }]);
+  });
+
+  it("canned queries carry the small-display format contract", () => {
+    const shown = { ids: ["attention", "meeting", "risk", "agents", "sessions"] };
+    const r = dispatch(initialState(), "click", 1, shown as never);
+    const effect = r.effects[0] as { kind: "lens"; query: string };
+    expect(effect.query).toContain("Brief me on my next meeting");
+    expect(effect.query).toContain("no markdown");
+  });
+
+  it("double-press on home exits the app", () => {
+    const r = dispatch(initialState(), "doubleClick");
+    expect(r.effects).toEqual([{ kind: "exit" }]);
+  });
+
+  it("double-press from a lens session returns to the dashboard", () => {
+    const s: AppState = { ...initialState(), screen: "session", returnTo: "home", phase: "idle" };
+    const r = dispatch(s, "doubleClick");
+    expect(r.state.screen).toBe("home");
+    expect(r.effects).toEqual([{ kind: "send", frame: sessionsList() }]);
   });
 });

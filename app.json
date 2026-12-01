@@ -1,8 +1,8 @@
 {
-  "package_id": "com.huntsyea.evendev",
+  "package_id": "com.cheryfinn.crosbylens",
   "edition": "202601",
-  "name": "Even Dev",
-  "version": "0.2.13",
+  "name": "Crosby Lens",
+  "version": "0.3.0",
   "min_app_version": "2.0.0",
   "min_sdk_version": "0.0.10",
   "entrypoint": "index.html",
@@ -15,10 +15,17 @@
         "wss://*.ts.net",
         "https://*.tail587d25.ts.net",
         "wss://*.tail587d25.ts.net",
-        "wss://hunters-mini.tail587d25.ts.net:8443"
+        "wss://hunters-mini.tail587d25.ts.net:8443",
+        "ws://192.33.10.25:8765",
+        "wss://192.33.10.25:8765",
+        "ws://100.96.0.2:8765",
+        "wss://100.96.0.2:8765"
       ]
     },
-    { "name": "g2-microphone", "desc": "Voice input for Hermes agent" }
+    {
+      "name": "g2-microphone",
+      "desc": "Voice input for Hermes agent"
+    }
   ],
   "supported_languages": [
     "en"

@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { initialState, reduce, barText, connDot, type AppState, type StreamItem } from "../src/state/store";
 
 describe("initialState", () => {
-  it("boots on the session list, idle, empty stream", () => {
+  it("boots on the Crosby Lens dashboard, idle, empty stream", () => {
     const s = initialState();
-    expect(s.screen).toBe("list");
+    expect(s.screen).toBe("home");
     expect(s.phase).toBe("idle");
     expect(s.stream).toEqual([]);
     expect(s.pending).toBeNull();

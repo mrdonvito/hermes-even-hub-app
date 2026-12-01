@@ -1,6 +1,6 @@
 import type { HistoryItem, ServerMsg, SessionItem } from "../protocol";
 
-export type Screen = "list" | "session";
+export type Screen = "home" | "list" | "session";
 export type Phase = "idle" | "recording" | "transcribing" | "review";
 export type Turn = "idle" | "thinking" | "working";
 
@@ -8,6 +8,12 @@ export type StreamItem = HistoryItem;
 
 export interface AppState {
   screen: Screen;
+  /** Where double-click from a session returns: the dashboard or the session list. */
+  returnTo: "home" | "list";
+  /** Dedicated session that runs canned dashboard queries. */
+  lensSession: string | null;
+  /** Canned lens query awaiting a session to run in (set on dashboard tap). */
+  pendingLens: { title: string; query: string } | null;
   phase: Phase;
   conn: string;
   sessions: { items: SessionItem[]; active: string | null };
@@ -21,7 +27,10 @@ export interface AppState {
 
 export function initialState(): AppState {
   return {
-    screen: "list",
+    screen: "home",
+    returnTo: "home",
+    lensSession: null,
+    pendingLens: null,
     phase: "idle",
     conn: "connecting",
     sessions: { items: [], active: null },
@@ -95,6 +104,7 @@ export function reduce(s: AppState, m: ServerMsg): AppState {
         history: { loadingFor: null, failedFor: m.ok === false ? m.id : null },
         stream: m.items,
         pending: null,
+        pendingLens: null,
         phase: "idle",
         turn: "idle",
         scrollPage: null,
